@@ -125,6 +125,26 @@ LangGraph Agent Orchestrator
 
 ## 4. Agent Workflow
 
+The compiled LangGraph workflow (`app/agents/graph.py`) has **14 nodes**. The eleven numbered steps below are the logical stages of an incident run. This table shows how they map to graph nodes.
+
+| Logical step | LangGraph node(s) |
+|---|---|
+| Run setup | `persistence_start` |
+| 1. Validation | `validation` (an empty incident goes straight to `final_response`) |
+| ServiceNow target | `servicenow_target` (generates a deterministic sys_id in mock mode; uses a supplied sys_id in real mode) |
+| 2. Prompt-injection detection | `prompt_injection` |
+| 3. Classification | `classification` |
+| 4. Priority | `priority` |
+| 5. Hybrid RAG | `retrieval` |
+| 6. Reasoning | `reasoning` |
+| 7. Policy enforcement and 8. Human-in-the-loop | `decision`, then `persistence_policy` |
+| 9. Controlled action | `action` |
+| 10. Verification | `verification` |
+| Final response | `final_response` |
+| 11. Persistence | `persistence_start`, `persistence_policy`, `persistence_finish` |
+
+Human approval is not a separate node. The `decision` node selects `request_human_approval` when policy requires it, and the `action` node then withholds the external action.
+
 ### Step 1 — Validation
 
 The incident description is validated before entering the agent workflow.
@@ -222,6 +242,8 @@ Human approval required
 No external action
 ```
 
+In the graph this is a branch, not a separate node. When approval is required, the `action` node returns a `pending` result and calls no ServiceNow tool. The `verification` node still runs and reports `not_executed`.
+
 ### Step 9 — Controlled ServiceNow Action
 
 Only explicitly supported actions can reach the ServiceNow layer.
@@ -237,6 +259,8 @@ resolve_incident
 ```
 
 Each action is protected by RBAC.
+
+In the current graph, the `action` node executes `add_work_note` and `resolve_incident`, and `verification` re-reads the incident with `get_incident`. `update_incident` is exposed through the RBAC-protected tool layer, and `create_incident` through the API route. Each is permission-checked.
 
 ### Step 10 — Verification
 
